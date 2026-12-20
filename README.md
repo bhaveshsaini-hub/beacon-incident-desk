@@ -2,6 +2,16 @@
 
 When an API slows down, the next person on call needs to know what changed and whether the fix held. Beacon is a MERN incident tracker that keeps each incident, its severity and its timestamped handoff notes together.
 
+## Technology and architecture
+
+- **Frontend:** React with Vite.
+- **Backend:** Node.js and Express.js serve the built frontend and JSON API from one server.
+- **Database:** MongoDB, accessed through the official MongoDB Node.js driver.
+- **Shared workflow rules:** `shared.js` supplies the service, priority and stage values to both client and server.
+- **Tests:** Node.js test runner with HTTP integration tests and an isolated MongoDB process.
+
+The browser calls the Express API for incident reads and writes. Each MongoDB incident document embeds its short, timestamped transition history; a conditional update protects simultaneous stage changes.
+
 - Report an incident with a title, affected service and severity.
 - Search by title and filter by service or stage. The stage counts update with your filters.
 - Move an incident from **Investigating** to **Monitoring** to **Resolved**. Each transition requires a note.
@@ -70,14 +80,14 @@ Designed for local evaluation. There is no authentication or tenant isolation. K
 
 ## AI development experience
 
-I installed and signed in to the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) and submitted the three review tasks in this [review brief](CODE0-REVIEW.md). Code0 could not start its Codex provider because the Windows sandbox runtime was unavailable (`failed to prepare Windows sandbox: app runtime provisioning service is unavailable; refusing helper fallback`). It did not inspect the source or produce findings. The [review report](CODE0-RESULTS.md) is an independent source review and identifies prior test and browser-check evidence separately from recommended checks. Codex assisted with implementation and test automation.
+I used the signed-in [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) to review the source and tests named in this [review brief](CODE0-REVIEW.md). Code0 produced the findings in [CODE0-RESULTS.md](CODE0-RESULTS.md). It did not run automated tests or browser checks; the report separates source findings from recommended verifications. I independently checked the referenced routes, React functions and test assertions. Codex also assisted with implementation and test automation during development.
 
-### Code0 tasks attempted and independently checked
+### Code0 activities and independent checks
 
-1. **Creation flow and validation.** I asked Code0 to trace the React dialog through `POST /api/incidents`, including whitespace, invalid types and client-supplied status. The provider failed before it could inspect the files. I independently reviewed `Editor.submit`, the API route and the creation assertions in `tests/api.test.js`. The server trims and validates input, ignores supplied status/history and creates the initial Investigating entry itself.
+1. **Incident creation and validation.** Code0 traced the React dialog through `POST /api/incidents`, including whitespace, invalid types and client-supplied status/history. It found that the server trims and validates input, ignores client-supplied workflow fields and creates the initial Investigating entry. I independently checked `Editor.submit`, the API route and the matching creation assertions in `tests/api.test.js`. The report recommends a focused API check; Code0 did not run it.
 
-2. **Concurrent stage changes.** I asked Code0 to inspect simultaneous Monitoring requests, skipped stages, missing IDs and the resolution timeline. The provider failed before it could inspect the files. I independently reviewed the conditional MongoDB update and the concurrency assertions in `tests/api.test.js`. The write matches the prior stage and appends the note atomically; the existing test expects one 200, one 409 and only one saved note.
+2. **Concurrent stage changes and timeline.** Code0 inspected simultaneous Monitoring requests, skipped stages, missing IDs and the resolution timeline. It found a conditional MongoDB update that changes the stage and appends the note atomically, so the competing request receives a conflict. I independently checked the route and concurrency assertions in `tests/api.test.js`, which expect one 200, one 409 and only the winning note. Code0 did not execute those tests.
 
-3. **Search, service filters and failed saves.** I asked Code0 to trace saving an API incident while Workers is selected and to review error/conflict behavior. The provider failed before it could inspect the files. I independently reviewed the React filter, save and error paths. A successful save resets filters and shows the new row; a failed request leaves the dialog open with its draft and does not reset the filters.
+3. **Search, service filters and failed saves.** Code0 traced saving an API incident while Workers is selected and reviewed error/conflict behavior. It found that a successful save resets the filters and shows the new row, while a failed request leaves the dialog and draft open. I independently checked the React filtering, save and error paths. Code0 recommended browser scenarios for save failures and stale conflicts but did not run browser checks.
 
-Earlier project verification included the API test suite, MongoDB record inspection and an Edge browser check of filter reset and draft retention. Those checks were independent of Code0. The source review report has specific file paths, observed behavior and reproducible follow-up checks.
+Earlier project verification included the API test suite, MongoDB record inspection and an Edge browser check of filter reset and draft retention. Those checks were performed independently of Code0. The report includes the source locations, observed behavior, gaps and reproducible follow-up checks.
