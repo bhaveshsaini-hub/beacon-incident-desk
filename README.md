@@ -48,7 +48,16 @@ Invalid input returns 400, missing incidents 404, skipped or stale transitions 4
 
 ## Verification and limits
 
-Run `npm test` for HTTP integration tests using Node’s test runner and an isolated MongoDB process. The tests cover rejected writes, normalization, invalid IDs, missing records, conflicting requests and persisted history. They never connect to the configured persistent database.
+Run `npm test` for HTTP integration tests using Node’s test runner and an isolated MongoDB process. The tests never connect to the configured persistent database. They check malformed JSON, the 8 KB body limit, trimmed title length, server-controlled history, invalid IDs and missing records. The concurrency test sends two distinct notes and compares the winning request with the note stored in MongoDB.
+
+### Reproduce a conflicting update
+
+1. Run the demo and open the same Investigating incident in two browser tabs.
+2. Enter a different note in each tab. Move the first tab to Monitoring, then try the same action in the second tab.
+3. The second tab should show a conflict and keep the draft visible. Copy the draft before closing the dialog if you need it.
+4. Close the dialog, choose **Refresh** and reopen the incident. The timeline should contain exactly two entries, with only the first tab’s note under Monitoring.
+
+### Limitations
 
 Designed for local evaluation. There is no authentication or tenant isolation. Keep the server private. Filtering runs in memory over the full list, updates require refresh, and resolved incidents are read-only. A larger deployment would need access control, pagination and a reopening policy.
 
@@ -59,7 +68,7 @@ Codex helped implement the incident workflow and prepare the following checks. C
 | Development task | Verification | Outcome |
 | --- | --- | --- |
 | Validate new incidents at the API boundary | Send blank and non-string titles, invalid service and severity values, and a valid request with a supplied Resolved status. | Invalid requests returned 400 and inserted no documents. The valid request started in Investigating with its title trimmed. |
-| Prevent duplicate handoff notes | Send two simultaneous Monitoring updates, then resolve and read the document back. | One update returned 200 and the other 409. The final history contained exactly three entries. |
+| Prevent duplicate handoff notes | Send simultaneous Monitoring updates with different notes, then resolve and read the document back. | One update returned 200 and the other 409. Only the accepted note was stored. The final history contained exactly three entries. |
 | Keep new incidents visible after a filtered search | In Edge, select Workers, search for invoice and create an API incident called Delayed exports. Resolve it, reload and search for exports. | Saving cleared both filters and displayed the new incident. After reload, the search returned one resolved incident. |
 
 The first two checks run in [the API integration test](tests/api.test.js). To repeat the browser check, start the demo with fresh sample data and follow the last row.
