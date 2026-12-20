@@ -70,22 +70,14 @@ Designed for local evaluation. There is no authentication or tenant isolation. K
 
 ## AI development experience
 
-I asked the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) to review three workflows using this [review brief](CODE0-REVIEW.md). Codex assisted with implementation and test automation. The outcomes below come from running the [API tests](tests/api.test.js), inspecting MongoDB records and exercising the UI in Edge.
+I installed and signed in to the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) and submitted the three review tasks in this [review brief](CODE0-REVIEW.md). Code0 could not start its Codex provider because the Windows sandbox runtime was unavailable (`failed to prepare Windows sandbox: app runtime provisioning service is unavailable; refusing helper fallback`). It did not inspect the source or produce findings. The [review report](CODE0-RESULTS.md) is an independent source review and identifies prior test and browser-check evidence separately from recommended checks. Codex assisted with implementation and test automation.
 
-### 1. Which fields can a client set when reporting an incident?
+### Code0 tasks attempted and independently checked
 
-**Code0 review request.** Trace the React form through `POST /api/incidents` and check whether a direct API call could bypass validation or supply its own history.
+1. **Creation flow and validation.** I asked Code0 to trace the React dialog through `POST /api/incidents`, including whitespace, invalid types and client-supplied status. The provider failed before it could inspect the files. I independently reviewed `Editor.submit`, the API route and the creation assertions in `tests/api.test.js`. The server trims and validates input, ignores supplied status/history and creates the initial Investigating entry itself.
 
-**Independent check and outcome.** Blank, non-string and out-of-range titles returned 400 without inserting records. A valid request that included a fabricated Resolved status and note returned 201 with a trimmed title and one Investigating entry. The server constructs the initial history itself.
+2. **Concurrent stage changes.** I asked Code0 to inspect simultaneous Monitoring requests, skipped stages, missing IDs and the resolution timeline. The provider failed before it could inspect the files. I independently reviewed the conditional MongoDB update and the concurrency assertions in `tests/api.test.js`. The write matches the prior stage and appends the note atomically; the existing test expects one 200, one 409 and only one saved note.
 
-### 2. Can two operators accidentally append duplicate notes?
+3. **Search, service filters and failed saves.** I asked Code0 to trace saving an API incident while Workers is selected and to review error/conflict behavior. The provider failed before it could inspect the files. I independently reviewed the React filter, save and error paths. A successful save resets filters and shows the new row; a failed request leaves the dialog open with its draft and does not reset the filters.
 
-**Code0 review request.** Examine the MongoDB update filter and distinguish a stale request from a skipped stage or a missing record.
-
-**Independent check and outcome.** Two simultaneous Monitoring requests used different notes. One returned 200 and the other 409. Reading MongoDB immediately after the race confirmed that only the accepted note was stored. Resolution brought the history to three entries. A skipped stage returned 409 and a valid ID for a missing incident returned 404.
-
-### 3. What happens to filters and drafts after a save?
-
-**Code0 review request.** Trace the React save and error paths when the current filters would hide a new incident.
-
-**Independent check and outcome.** The Edge browser test selected Workers and Investigating, searched for `invoice` and submitted a whitespace-only title. The error left the draft and filters intact. Creating an API incident named “Delayed exports” cleared all three filters and showed the new row. In the [two-tab check](#reproduce-a-conflicting-update), the stale tab retained its unsent draft until the dialog closed.
+Earlier project verification included the API test suite, MongoDB record inspection and an Edge browser check of filter reset and draft retention. Those checks were independent of Code0. The source review report has specific file paths, observed behavior and reproducible follow-up checks.
