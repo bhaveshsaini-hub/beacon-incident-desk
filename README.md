@@ -54,5 +54,12 @@ Designed for local evaluation. There is no authentication or tenant isolation. K
 
 ## AI development record
 
-Codex assisted with implementation and test preparation. Code0 work is pending and has not been credited. Record actual Code0 suggestions, independent checks and outcomes before submission.
+Codex helped implement the incident workflow and prepare the following checks. Code0 was installed in VS Code, but no Code0 review was completed.
 
+| Development task | Verification | Outcome |
+| --- | --- | --- |
+| Validate new incidents at the API boundary | Send blank and non-string titles, invalid service and severity values, and a valid request with a supplied Resolved status. | Invalid requests returned 400 and inserted no documents. The valid request started in Investigating with its title trimmed. |
+| Prevent duplicate handoff notes | Send two simultaneous Monitoring updates, then resolve and read the document back. | One update returned 200 and the other 409. The final history contained exactly three entries. |
+| Keep new incidents visible after a filtered search | In Edge, select Workers, search for invoice and create an API incident called Delayed exports. Resolve it, reload and search for exports. | Saving cleared both filters and displayed the new incident. After reload, the search returned one resolved incident. |
+
+The first two checks run in [the API integration test](tests/api.test.js). To repeat the browser check, start the demo with fresh sample data and follow the last row.
