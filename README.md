@@ -1,19 +1,26 @@
 # Beacon · Incident desk
 
-When an API slows down, the next person on call needs to know what changed and whether the fix held. Beacon keeps each incident, its severity and its timestamped handoff notes together.
+When an API slows down, the next person on call needs to know what changed and whether the fix held. Beacon is a MERN incident tracker that keeps each incident, its severity and its timestamped handoff notes together.
+
+- Report an incident with a title, affected service and severity.
+- Search by title and filter by service or stage. The stage counts update with your filters.
+- Move an incident from **Investigating** to **Monitoring** to **Resolved**. Each transition requires a note.
+- Reopen the timeline to see the full handoff. If two people submit the same transition, only the first update is saved.
 
 ![Beacon incident dashboard showing five sample incidents](desk.png)
 
 ## Quick demo
 
-Use Node.js 20.20 or 22.12+ and npm. From the repository root run:
+Use Node.js 20.20 or 22.12+ and npm. The demo does not require a separate MongoDB installation.
 
 ```sh
+git clone https://github.com/bhaveshsaini-hub/beacon-incident-desk.git
+cd beacon-incident-desk
 npm ci
 npm run demo
 ```
 
-Open http://127.0.0.1:3000 after the server prints the URL. The first demo or test run downloads a MongoDB binary and needs internet access. The demo launches a real temporary MongoDB process, ignores MONGODB_URI, and starts with five examples. Stopping the process discards demo changes.
+Open [Beacon locally](http://127.0.0.1:3000) after the server prints the URL. The first demo or test run downloads MongoDB 7.0.24 and needs internet access. On Windows the download is about 600 MB. The demo launches a temporary MongoDB process, ignores `MONGODB_URI`, and starts with five examples. Stopping the process discards demo changes.
 
 1. Choose **New incident**, enter “Delayed exports”, select Workers and Major, then create it.
 2. Open the new row. Enter “Restarted the queue consumer” and move to Monitoring.
@@ -22,7 +29,7 @@ Open http://127.0.0.1:3000 after the server prints the URL. The first demo or te
 
 ## Persistent use
 
-Start MongoDB locally or set MONGODB_URI to a connection string including a database name. The default is mongodb://127.0.0.1:27017/beacon. Set the variable in your shell. Never commit credentials. PORT defaults to 3000.
+After `npm ci`, start MongoDB locally or set `MONGODB_URI` in your shell to a connection string including a database name. The default is `mongodb://127.0.0.1:27017/beacon`. Never commit credentials. `PORT` defaults to `3000`.
 
 ```sh
 npm run build
@@ -33,9 +40,9 @@ Rebuild after changing the frontend. Express serves the Vite production build an
 
 ## How it works
 
-- React in src/main.jsx owns search, service filters and the incident dialog. Tab counts reflect the current search and service. Refresh fetches other users’ changes.
-- shared.js defines allowed services, severity levels and workflow stages for both layers.
-- Node.js and Express in server/app.js validate every write. server/index.js connects the official MongoDB driver and creates a descending updatedAt index.
+- [React](src/main.jsx) manages search, service filters and the incident dialog. **Refresh** fetches other users’ changes. Vite builds the frontend.
+- [Shared constants](shared.js) define allowed services, severity levels and workflow stages for both layers.
+- [Express on Node.js](server/app.js) validates every write. The [server entry point](server/index.js) connects the official MongoDB driver and creates a descending index on `updatedAt`.
 - Each document embeds its own history. With three stages and no reopening, the array holds at most three entries. A single conditional write changes the stage and appends a note together. Two tabs advancing the same stage cannot overwrite each other.
 
 | Method and route | Successful result |
@@ -61,14 +68,24 @@ Run `npm test` for HTTP integration tests using Node’s test runner and an isol
 
 Designed for local evaluation. There is no authentication or tenant isolation. Keep the server private. Filtering runs in memory over the full list, updates require refresh, and resolved incidents are read-only. A larger deployment would need access control, pagination and a reopening policy.
 
-## AI development record
+## AI development experience
 
-Codex helped implement the incident workflow and prepare the following checks. Code0 was installed in VS Code, but no Code0 review was completed.
+I asked the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) to review three workflows using this [review brief](CODE0-REVIEW.md). Codex assisted with implementation and test automation. The outcomes below come from running the [API tests](tests/api.test.js), inspecting MongoDB records and exercising the UI in Edge.
 
-| Development task | Verification | Outcome |
-| --- | --- | --- |
-| Validate new incidents at the API boundary | Send blank and non-string titles, invalid service and severity values, and a valid request with a supplied Resolved status. | Invalid requests returned 400 and inserted no documents. The valid request started in Investigating with its title trimmed. |
-| Prevent duplicate handoff notes | Send simultaneous Monitoring updates with different notes, then resolve and read the document back. | One update returned 200 and the other 409. Only the accepted note was stored. The final history contained exactly three entries. |
-| Keep new incidents visible after a filtered search | In Edge, select Workers, search for invoice and create an API incident called Delayed exports. Resolve it, reload and search for exports. | Saving cleared both filters and displayed the new incident. After reload, the search returned one resolved incident. |
+### 1. Which fields can a client set when reporting an incident?
 
-The first two checks run in [the API integration test](tests/api.test.js). To repeat the browser check, start the demo with fresh sample data and follow the last row.
+**Code0 review request.** Trace the React form through `POST /api/incidents` and check whether a direct API call could bypass validation or supply its own history.
+
+**Independent check and outcome.** Blank, non-string and out-of-range titles returned 400 without inserting records. A valid request that included a fabricated Resolved status and note returned 201 with a trimmed title and one Investigating entry. The server constructs the initial history itself.
+
+### 2. Can two operators accidentally append duplicate notes?
+
+**Code0 review request.** Examine the MongoDB update filter and distinguish a stale request from a skipped stage or a missing record.
+
+**Independent check and outcome.** Two simultaneous Monitoring requests used different notes. One returned 200 and the other 409. Reading MongoDB immediately after the race confirmed that only the accepted note was stored. Resolution brought the history to three entries. A skipped stage returned 409 and a valid ID for a missing incident returned 404.
+
+### 3. What happens to filters and drafts after a save?
+
+**Code0 review request.** Trace the React save and error paths when the current filters would hide a new incident.
+
+**Independent check and outcome.** The Edge browser test selected Workers and Investigating, searched for `invoice` and submitted a whitespace-only title. The error left the draft and filters intact. Creating an API incident named “Delayed exports” cleared all three filters and showed the new row. In the [two-tab check](#reproduce-a-conflicting-update), the stale tab retained its unsent draft until the dialog closed.
